@@ -1,9 +1,7 @@
 // import prisma from "@/app/lib/prisma"; // TEMPORARILY DISABLED - see taskBacklogHistory comment
 // import { updateBacklogToDb } from "@/app/lib/server-utils";
 import { sendAlert } from "@/app/lib/server-utils";
-import { revalidateCache } from "@/lib/utils";
 import { MetricsResponse } from "@/types";
-import { unstable_cache } from "next/cache";
 
 // let prevTaskBacklogNumber = 0;
 // let prevFlowColour = "";
@@ -38,7 +36,7 @@ export async function GET(request: Request) {
         }),
         {
           status: 500,
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
         }
       );
     }
@@ -60,7 +58,7 @@ export async function GET(request: Request) {
           0
         );
       } else {
-        console.log("Toggl is in maintenance mode - no alert sent");
+        console.log("DeepLog data is unavailable - no alert sent");
       }
 
       return new Response(
@@ -69,7 +67,7 @@ export async function GET(request: Request) {
         }),
         {
           status: data.status || 500,
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
         }
       );
     }
@@ -123,6 +121,7 @@ export async function GET(request: Request) {
 
     return new Response(
       JSON.stringify({
+        updatedAt: data.updatedAt,
         data: {
           unplannedTimeList,
           totalFlowList,
@@ -143,7 +142,7 @@ export async function GET(request: Request) {
         },
       }),
       {
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
       }
     );
   } catch (error) {
@@ -160,72 +159,31 @@ export async function GET(request: Request) {
       }),
       {
         status: 500,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
       }
     );
   }
 }
 
-const fetchTimeData = unstable_cache(
-  async ({
-    startDate,
-    endDate,
-  }: {
-    startDate: string | null;
-    endDate: string | null;
-  }) => {
-    try {
-      let response;
-
-      if (!startDate || !endDate) {
-        response = await fetch(`${process.env.SERVER_URL}/metrics`);
-      } else {
-        response = await fetch(
-          `${process.env.SERVER_URL}/metricsdate?startDate=${startDate}&endDate=${endDate}`
-        );
-      }
-
-      // Check for network errors
-      if (!response.ok) {
-        throw new Error(`Fetch error: ${response.statusText}`);
-      }
-
-      if (!response.ok) {
-        throw new Error(`An error occurred: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-
-      console.log("fetchTimeData response:", data);
-      return data;
-    } catch (error) {
-      console.error("FetchTimeData error:", error);
-      throw error;
-    }
-  },
-  ["time"],
-  {
-    tags: ["time"],
+async function fetchTimeData({ startDate, endDate }: {
+  startDate: string | null;
+  endDate: string | null;
+}) {
+  const base = process.env.SERVER_URL;
+  if (!base) return { status: 503, error: "DeepLog metrics are not configured." };
+  const url = new URL(startDate && endDate ? "/metricsdate" : "/metrics", base);
+  if (startDate && endDate) {
+    url.searchParams.set("startDate", startDate);
+    url.searchParams.set("endDate", endDate);
   }
-);
-
-// Function to revalidate the 'time' tag
-function startRevalidating() {
-  setInterval(async () => {
-    try {
-      await revalidateCache(["time"]);
-      console.log("Revalidated time tag");
-      // if (!neutral) {
-      //   count++;
-      //   console.log("non neutral, counting up to", count);
-      // } else {
-      //   console.log("neutral activity detected, not counting");
-      // }
-    } catch (error) {
-      console.error("Error revalidating time tag", error);
+  try {
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(60000) });
+    const result = await response.json();
+    if (!response.ok || !result.data || (result.status && result.status !== 200)) {
+      return { status: 503, error: "DeepLog metrics are temporarily unavailable." };
     }
-  }, 15000);
+    return result;
+  } catch {
+    return { status: 503, error: "DeepLog metrics are temporarily unavailable." };
+  }
 }
-
-// Start the revalidation process
-startRevalidating();
