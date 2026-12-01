@@ -20,6 +20,7 @@ export default function Component() {
     showConfetti,
     flow,
     error,
+    updatedAt,
     setError,
     efficiencyData,
     dailyProductiveFlowData,
@@ -70,6 +71,11 @@ export default function Component() {
                 <p>Last 7 Days</p>
               </div>
             </div>
+            {updatedAt && (
+              <p className="text-sm text-gray-400">
+                {error ? "Last successful update" : "Updated"}: {new Date(updatedAt).toLocaleTimeString()}
+              </p>
+            )}
             {error && (
               <span className="grid gap-6 text-center text-red-700">
                 {error}

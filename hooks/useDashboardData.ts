@@ -27,6 +27,7 @@ export function useDashboardData() {
   const [showConfetti, setShowConfetti] = useState(false);
   const [flow, setFlow] = useState(0);
   const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState("");
   const lastFetchTimeRef = useRef(Date.now());
 
   const [efficiencyData, setEfficiencyData] = useState<EfficiencyData[]>(
@@ -83,7 +84,7 @@ export function useDashboardData() {
         if (!response.ok) {
           // Handle maintenance mode with a friendly message
           if (response.status === 503) {
-            throw new Error("Toggl is currently in maintenance mode. Data will refresh automatically when available.");
+            throw new Error("DeepLog data is temporarily unavailable. Retrying automatically.");
           }
 
           const specificErrors = [401, 500];
@@ -95,6 +96,7 @@ export function useDashboardData() {
           );
         }
         const unprocessedData = result.data as MetricsResponse;
+        setUpdatedAt(result.updatedAt || "");
 
         const {
           unplannedTimeList,
@@ -147,13 +149,13 @@ export function useDashboardData() {
         setDistractionData((prev) =>
           prev.map((item, index) => ({
             ...item,
-            value: Object.values(distractionCountList)[index] || item.value,
+            value: Object.values(distractionCountList)[index] ?? 0,
           }))
         );
         setUnplannedData((prev) =>
           prev.map((item, index) => ({
             ...item,
-            value: Object.values(unplannedTimeList)[index] || item.value,
+            value: Object.values(unplannedTimeList)[index] ?? 0,
           }))
         );
         setDailyProductiveFlowData((prev) =>
@@ -163,8 +165,8 @@ export function useDashboardData() {
               ...item,
               date: dateKey ? dateKey.slice(5) : item.date,
               productiveFlow:
-                Object.values(productiveFlowList)[index] || item.productiveFlow,
-              totalFlow: Object.values(totalFlowList)[index] || item.totalFlow,
+                Object.values(productiveFlowList)[index] ?? 0,
+              totalFlow: Object.values(totalFlowList)[index] ?? 0,
             };
           })
         );
@@ -175,8 +177,8 @@ export function useDashboardData() {
               ...item,
               date: dateKey ? dateKey.slice(5) : item.date,
               productiveTime:
-                Object.values(productiveList)[index] || item.productiveTime,
-              hoursFree: Object.values(hoursFreeList)[index] || item.hoursFree,
+                Object.values(productiveList)[index] ?? 0,
+              hoursFree: Object.values(hoursFreeList)[index] ?? 0,
             };
           })
         );
@@ -263,6 +265,7 @@ export function useDashboardData() {
     showConfetti,
     flow,
     error,
+    updatedAt,
     setError, // Exporting setError for CountdownComponent
     efficiencyData,
     distractionData,
